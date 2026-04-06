@@ -1,0 +1,191 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required, immutable)
+    //   - displayName: string (optional)
+    //   - email: string (required, immutable)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // Collection: projects
+    // Document ID: {projectId}
+    // Fields:
+    //   - id: string (required, immutable)
+    //   - ownerId: string (required, immutable)
+    //   - title: string (required)
+    //   - type: string (required)
+    //   - description: string (optional)
+    //   - status: string (required)
+    //   - currentStage: number (required)
+    //   - createdAt: timestamp (required, immutable)
+    //   - updatedAt: timestamp (required)
+    //   - settings: map (optional)
+    //
+    // Collection: shots
+    // Document ID: {shotId}
+    // Fields:
+    //   - id: string (required, immutable)
+    //   - projectId: string (required, immutable)
+    //   - ownerId: string (required, immutable)
+    //   - shotNumber: number (required)
+    //   - sceneNumber: number (required)
+    //   - description: string (required)
+    //   - characterTags: list (optional)
+    //   - environmentTags: list (optional)
+    //   - imagePrompt: string (optional)
+    //   - videoPrompt: string (optional)
+    //   - durationEstimate: string (optional)
+    //   - status: string (required)
+    //   - imageUrl: string (optional)
+    //   - videoUrl: string (optional)
+    //   - createdAt: timestamp (required, immutable)
+    //   - updatedAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+
+    function ownerIdUnchanged() {
+      return !('ownerId' in request.resource.data) || request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function ownerIdNotModified() {
+      return !('ownerId' in request.resource.data) || request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser() {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'createdAt']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
+             isValidOptionalString('displayName', 0, 100) &&
+             data.email is string && isValidEmail(data.email) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidProject() {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'ownerId', 'title', 'type', 'description', 'status', 'currentStage', 'createdAt', 'updatedAt', 'settings', 'scriptText', 'scriptUrl']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() < 100 &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.type is string && data.type.size() > 0 && data.type.size() < 50 &&
+             isValidOptionalString('description', 0, 2000) &&
+             isValidOptionalString('scriptText', 0, 500000) &&
+             isValidOptionalString('scriptUrl', 0, 2000) &&
+             data.status in ['Draft', 'In Production', 'Completed', 'Paused'] &&
+             data.currentStage is number && data.currentStage >= 1 && data.currentStage <= 4 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (!('settings' in data) || data.settings is map);
+    }
+
+    function isValidShot() {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'projectId', 'ownerId', 'shotNumber', 'sceneNumber', 'description', 'characterTags', 'environmentTags', 'imagePrompt', 'videoPrompt', 'durationEstimate', 'status', 'imageUrl', 'videoUrl', 'createdAt', 'updatedAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.projectId is string && data.projectId.size() > 0 && data.projectId.size() < 100 &&
+             data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() < 100 &&
+             data.shotNumber is number && data.shotNumber >= 0 &&
+             data.sceneNumber is number && data.sceneNumber >= 0 &&
+             data.description is string && data.description.size() > 0 && data.description.size() < 5000 &&
+             (!('characterTags' in data) || (data.characterTags is list && data.characterTags.size() <= 50)) &&
+             (!('environmentTags' in data) || (data.environmentTags is list && data.environmentTags.size() <= 50)) &&
+             isValidOptionalString('imagePrompt', 0, 5000) &&
+             isValidOptionalString('videoPrompt', 0, 5000) &&
+             isValidOptionalString('durationEstimate', 0, 100) &&
+             data.status in ['pending', 'image_generating', 'image_review', 'image_approved', 'video_generating', 'video_review', 'video_approved', 'skipped'] &&
+             isValidOptionalString('imageUrl', 0, 2000) &&
+             isValidOptionalString('videoUrl', 0, 2000) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser() && uidUnchanged();
+      allow update: if isOwner(userId) && isValidUser() && uidNotModified() && areImmutableFieldsUnchanged(['createdAt', 'email']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /projects/{projectId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidProject() && ownerIdUnchanged();
+      allow update: if isDocOwner() && isValidProject() && ownerIdNotModified() && areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+
+    match /shots/{shotId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidShot() && ownerIdUnchanged();
+      allow update: if isDocOwner() && isValidShot() && ownerIdNotModified() && areImmutableFieldsUnchanged(['id', 'projectId', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+  }
+}

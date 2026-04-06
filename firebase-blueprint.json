@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the FilmForge application.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The user's unique ID." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user was created." }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A film production project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The project's unique ID." },
+        "ownerId": { "type": "string", "description": "The ID of the user who owns the project." },
+        "title": { "type": "string", "description": "The title of the project." },
+        "type": { "type": "string", "description": "The type of the project (e.g., Short Film, Animation)." },
+        "description": { "type": "string", "description": "An optional description of the project." },
+        "status": { "type": "string", "enum": ["Draft", "In Production", "Completed", "Paused"], "description": "The current status of the project." },
+        "currentStage": { "type": "number", "description": "The current pipeline stage (1-4)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the project was created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "When the project was last updated." },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "imageBatchSize": { "type": "number" },
+            "defaultImageModel": { "type": "string" },
+            "defaultVideoModel": { "type": "string" },
+            "promptLanguage": { "type": "string" }
+          }
+        },
+        "scriptText": { "type": "string", "description": "The raw text of the script." },
+        "scriptUrl": { "type": "string", "description": "The URL to the uploaded script file." }
+      },
+      "required": ["id", "ownerId", "title", "type", "status", "currentStage", "createdAt", "updatedAt"]
+    },
+    "Shot": {
+      "title": "Shot",
+      "description": "A single shot in a film production project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The shot's unique ID." },
+        "projectId": { "type": "string", "description": "The ID of the project this shot belongs to." },
+        "ownerId": { "type": "string", "description": "The ID of the user who owns the shot (same as project owner)." },
+        "shotNumber": { "type": "number", "description": "The sequential number of the shot." },
+        "sceneNumber": { "type": "number", "description": "The scene number this shot belongs to." },
+        "description": { "type": "string", "description": "A description of the shot." },
+        "characterTags": { "type": "array", "items": { "type": "string" }, "description": "Characters in the shot." },
+        "environmentTags": { "type": "array", "items": { "type": "string" }, "description": "Environment/location tags." },
+        "imagePrompt": { "type": "string", "description": "The prompt used to generate the reference image." },
+        "videoPrompt": { "type": "string", "description": "The prompt used to generate the video clip." },
+        "durationEstimate": { "type": "string", "description": "Estimated duration of the clip." },
+        "status": { "type": "string", "enum": ["pending", "image_generating", "image_review", "image_approved", "video_generating", "video_review", "video_approved", "skipped"], "description": "The current status of the shot." },
+        "imageUrl": { "type": "string", "description": "URL of the generated reference image." },
+        "videoUrl": { "type": "string", "description": "URL of the generated video clip." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the shot was created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "When the shot was last updated." }
+      },
+      "required": ["id", "projectId", "ownerId", "shotNumber", "sceneNumber", "description", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Stores user profiles."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Stores film production projects."
+    },
+    "/shots/{shotId}": {
+      "schema": { "$ref": "#/entities/Shot" },
+      "description": "Stores individual shots for projects."
+    }
+  }
+}
